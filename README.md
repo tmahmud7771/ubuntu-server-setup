@@ -1,61 +1,39 @@
-#  Ubuntu Zsh Setup Script
+# Ubuntu Developer Shell Setup
 
-This project provides an automated script to set up a modern Zsh environment on Ubuntu/Debian systems with Oh My Zsh, autosuggestions, and syntax highlighting.
+Installs a lightweight developer environment on Ubuntu, without database services.
 
----
+## Included
 
-## Quick Start
+- Zsh and Oh My Zsh
+- Zsh autosuggestions and syntax highlighting
+- UV and UVX
+- NVM, Node.js LTS and npm
+- Basic development packages (Git, curl, wget, Python 3 and build tools)
 
-### 1. Clone the Repository
+MongoDB, PostgreSQL and Redis are not installed. Existing database installations are not removed.
+
+## Quick start
+
+Run as your normal login user with sudo access:
 
 ```bash
 git clone https://github.com/tmahmud7771/ubuntu-server-setup
 cd ubuntu-server-setup
-````
-
-
-
-### 2. Give Execute Permission
-
-```bash
-chmod +x setup.sh
-```
-
----
-
-### 3. Run the Script
-
-```bash
-./setup.sh
-```
-
----
-
-## What This Installs
-
-* Zsh shell
-* Oh My Zsh framework
-* Zsh Autosuggestions plugin
-* Zsh Syntax Highlighting plugin
-* Sets Zsh as default shell
-
----
-
-## After Installation
-
-Restart your terminal or run:
-
-```bash
+bash setup.sh
 exec zsh -l
 ```
 
----
+The installer backs up an existing .zshrc and manages its own configuration blocks to avoid duplication on repeat runs. Do not source .zshrc from Bash.
 
-##  Requirements
+## Verify
 
-* Ubuntu / Debian-based Linux
-* sudo access
-* Internet connection
+```zsh
+zsh -n ~/.zshrc
+uv --version
+uvx --version
+nvm --version
+node --version
+npm --version
+```
 
----
-
+Requires Ubuntu, internet access and sudo privileges.
