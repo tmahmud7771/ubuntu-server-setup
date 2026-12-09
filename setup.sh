@@ -1,187 +1,123 @@
-#!/bin/bash
+#!/usr/bin/env bash
+set -e
+set -o pipefail
 
-# =========================================
-# Ultimate Ubuntu Dev Setup
-# ZSH + OhMyZSH + UV + NVM + Node LTS
-# MongoDB + Redis
-# =========================================
-
-clear
-
-echo "========================================="
-echo " Ubuntu Ultimate Dev Environment Setup"
-echo "========================================="
-echo ""
-
-# Ask sudo password once
-sudo -v
-
-# Keep sudo alive
-while true; do sudo -n true; sleep 60; kill -0 "$$" || exit; done 2>/dev/null &
-
-# -----------------------------------------
-# System Update
-# -----------------------------------------
-echo ""
-echo "[1/8] Updating system..."
-sudo apt update && sudo apt upgrade -y
-
-# -----------------------------------------
-# Install Base Packages
-# -----------------------------------------
-echo ""
-echo "[2/8] Installing dependencies..."
-
-sudo apt install -y \
-curl \
-wget \
-git \
-gnupg \
-build-essential \
-ca-certificates \
-software-properties-common \
-apt-transport-https \
-zsh \
-redis-server
-
-# -----------------------------------------
-# Install Oh My Zsh
-# -----------------------------------------
-echo ""
-echo "[3/8] Installing Oh My Zsh..."
-
-if [ ! -d "$HOME/.oh-my-zsh" ]; then
-RUNZSH=no CHSH=no sh -c "$(curl -fsSL https://raw.githubusercontent.com/ohmyzsh/ohmyzsh/master/tools/install.sh)"
-fi
-
-# -----------------------------------------
-# Install ZSH Plugins
-# -----------------------------------------
-echo ""
-echo "[4/8] Installing ZSH plugins..."
-
-git clone https://github.com/zsh-users/zsh-autosuggestions \
-${ZSH_CUSTOM:-~/.oh-my-zsh/custom}/plugins/zsh-autosuggestions 2>/dev/null
-
-git clone https://github.com/zsh-users/zsh-syntax-highlighting.git \
-${ZSH_CUSTOM:-~/.oh-my-zsh/custom}/plugins/zsh-syntax-highlighting 2>/dev/null
-
-# Update plugins
-sed -i 's/plugins=(git)/plugins=(git zsh-autosuggestions zsh-syntax-highlighting)/' ~/.zshrc
-
-# Set ZSH default shell
-chsh -s $(which zsh)
-
-# -----------------------------------------
-# Install UV
-# -----------------------------------------
-echo ""
-echo "[5/8] Installing UV..."
-
-curl -LsSf https://astral.sh/uv/install.sh | sh
-
-echo 'eval "$(uv generate-shell-completion zsh)"' >> ~/.zshrc
-echo 'eval "$(uvx --generate-shell-completion zsh)"' >> ~/.zshrc
-
-# -----------------------------------------
-# Install NVM + Node.js LTS
-# -----------------------------------------
-echo ""
-echo "[6/8] Installing NVM + Node.js LTS..."
-
-curl -o- https://raw.githubusercontent.com/nvm-sh/nvm/v0.40.4/install.sh | bash
-
-export NVM_DIR="$([ -z "${XDG_CONFIG_HOME-}" ] && printf %s "${HOME}/.nvm" || printf %s "${XDG_CONFIG_HOME}/nvm")"
-
-[ -s "$NVM_DIR/nvm.sh" ] && \. "$NVM_DIR/nvm.sh"
-
-nvm install --lts
-nvm use --lts
-nvm alias default lts/*
-
-# -----------------------------------------
-# Install MongoDB
-# -----------------------------------------
-echo ""
-echo "[7/8] Installing MongoDB..."
-
-UBUNTU_VERSION=$(lsb_release -rs)
-
-curl -fsSL https://pgp.mongodb.com/server-8.0.asc | \
-sudo gpg -o /usr/share/keyrings/mongodb-server-8.0.gpg \
---dearmor
-
-if [[ "$UBUNTU_VERSION" == "24.04" ]]; then
-    DISTRO="noble"
-elif [[ "$UBUNTU_VERSION" == "22.04" ]]; then
-    DISTRO="jammy"
-elif [[ "$UBUNTU_VERSION" == "20.04" ]]; then
-    DISTRO="focal"
-else
-    echo "Unsupported Ubuntu version"
+# Run as your normal login user, not with sudo.
+if [ "$(id -u)" -eq 0 ]; then
+    echo "Run this script as your normal user (without sudo)." >&2
     exit 1
 fi
 
-echo "deb [ arch=amd64,arm64 signed-by=/usr/share/keyrings/mongodb-server-8.0.gpg ] https://repo.mongodb.org/apt/ubuntu $DISTRO/mongodb-org/8.0 multiverse" | \
-sudo tee /etc/apt/sources.list.d/mongodb-org-8.0.list
+sudo -v
+while true; do sudo -n true || exit; sleep 60; done 2>/dev/null &
+sudo_keepalive=$!
+trap 'kill "$sudo_keepalive" 2>/dev/null || true' EXIT
 
+echo "[1/5] Installing base packages..."
 sudo apt update
-sudo apt install -y mongodb-org
+sudo apt install -y curl wget git ca-certificates build-essential python3 zsh
 
-sudo systemctl daemon-reload
-sudo systemctl enable mongod
-sudo systemctl start mongod
+ZSHRC="$HOME/.zshrc"
+if [ -f "$ZSHRC" ]; then
+    cp -p "$ZSHRC" "$(mktemp "$ZSHRC.backup.XXXXXX")"
+fi
 
-# -----------------------------------------
-# Start Redis
-# -----------------------------------------
-echo ""
-echo "[8/8] Starting Redis..."
+echo "[2/5] Installing Oh My Zsh..."
+if [ ! -d "$HOME/.oh-my-zsh" ]; then
+    curl -fsSL https://raw.githubusercontent.com/ohmyzsh/ohmyzsh/master/tools/install.sh | \
+        RUNZSH=no CHSH=no KEEP_ZSHRC=yes sh
+fi
+if [ ! -f "$ZSHRC" ]; then
+    cp "$HOME/.oh-my-zsh/templates/zshrc.zsh-template" "$ZSHRC"
+fi
 
-sudo systemctl enable redis-server
-sudo systemctl start redis-server
+echo "[3/5] Installing Zsh plugins..."
+custom_dir="${ZSH_CUSTOM:-$HOME/.oh-my-zsh/custom}"
+mkdir -p "$custom_dir/plugins"
+for plugin in zsh-autosuggestions zsh-syntax-highlighting; do
+    if [ ! -d "$custom_dir/plugins/$plugin" ]; then
+        git clone "https://github.com/zsh-users/$plugin.git" "$custom_dir/plugins/$plugin"
+    fi
+done
 
-# -----------------------------------------
-# Finished
-# -----------------------------------------
+echo "[4/5] Installing UV and UVX..."
+curl -fsSL https://astral.sh/uv/install.sh | UV_NO_MODIFY_PATH=1 sh
 
-clear
+echo "[5/5] Installing NVM and Node.js LTS..."
+export NVM_DIR="${NVM_DIR:-${XDG_CONFIG_HOME:+$XDG_CONFIG_HOME/nvm}}"
+export NVM_DIR="${NVM_DIR:-$HOME/.nvm}"
+mkdir -p "$NVM_DIR"
+curl -fsSL https://raw.githubusercontent.com/nvm-sh/nvm/v0.40.4/install.sh | PROFILE=/dev/null bash
+. "$NVM_DIR/nvm.sh"
+nvm install --lts
+nvm alias default 'lts/*'
 
-echo "========================================="
-echo " Setup Complete Successfully!"
-echo "========================================="
-echo ""
+# Update the user configuration without accumulating duplicate managed blocks.
+python3 - "$ZSHRC" "$custom_dir" "$NVM_DIR" <<'PY'
+import pathlib
+import re
+import shlex
+import subprocess
+import sys
+import tempfile
+import os
 
-echo "Installed:"
-echo "✔ ZSH"
-echo "✔ Oh My Zsh"
-echo "✔ ZSH Autosuggestions"
-echo "✔ ZSH Syntax Highlighting"
-echo "✔ UV Package Manager"
-echo "✔ NVM"
-echo "✔ Node.js LTS"
-echo "✔ MongoDB 8"
-echo "✔ Redis"
-echo ""
+p = pathlib.Path(sys.argv[1])
+custom_dir, nvm_dir = sys.argv[2:]
+s = p.read_text()
+for name in ("ubuntu-server-setup plugins", "ubuntu-server-setup tools", "ubuntu-server-setup"):
+    s = re.sub(
+        r"(?ms)^# BEGIN " + re.escape(name) + r"\n.*?^# END " +
+        re.escape(name) + r"[ \t]*\n?", "", s
+    )
+s = re.sub(
+    r'(?m)^[ \t]*eval "\$\((?:uv generate-shell-completion zsh|uvx --generate-shell-completion zsh)\)"[ \t]*\n?',
+    "", s
+)
+plugins = '''# BEGIN ubuntu-server-setup plugins
+export ZSH_CUSTOM=''' + shlex.quote(custom_dir) + '''
+typeset -aU plugins
+plugins+=(zsh-autosuggestions zsh-syntax-highlighting)
+# END ubuntu-server-setup plugins
+'''
+source = re.search(r'(?m)^[ \t]*(?:source|\.)[ \t]+[^\n]*oh-my-zsh\.sh[^\n]*$', s)
+if source:
+    s = s[:source.start()] + plugins + s[source.start():]
+else:
+    s = s.rstrip() + '\n\nexport ZSH="$HOME/.oh-my-zsh"\n' + plugins + 'source "$ZSH/oh-my-zsh.sh"\n'
 
-echo "MongoDB Status:"
-sudo systemctl is-active mongod
+tools = '''# BEGIN ubuntu-server-setup tools
+typeset -U path PATH
+path=("$HOME/.local/bin" $path)
+export PATH
+export NVM_DIR=''' + shlex.quote(nvm_dir) + '''
+if [[ -s "$NVM_DIR/nvm.sh" ]] && ! typeset -f nvm >/dev/null; then
+    source "$NVM_DIR/nvm.sh"
+fi
+if (( $+commands[uv] )); then
+    eval "$(uv generate-shell-completion zsh)"
+fi
+if (( $+commands[uvx] )); then
+    eval "$(uvx --generate-shell-completion zsh)"
+fi
+# END ubuntu-server-setup tools
+'''
+s = s.rstrip() + '\n\n' + tools
+# Validate before replacing the existing configuration.
+with tempfile.NamedTemporaryFile(mode="w", dir=p.parent, delete=False) as f:
+    f.write(s)
+    candidate = pathlib.Path(f.name)
+try:
+    subprocess.run(["zsh", "-n", str(candidate)], check=True)
+    candidate.chmod(p.stat().st_mode & 0o777)
+    os.replace(candidate, p.resolve())
+finally:
+    candidate.unlink(missing_ok=True)
+PY
 
-echo ""
-echo "Redis Status:"
-sudo systemctl is-active redis-server
+if [ "$(getent passwd "$(id -un)" | cut -d: -f7)" != "$(command -v zsh)" ]; then
+    sudo chsh -s "$(command -v zsh)" "$(id -un)"
+fi
 
-echo ""
-echo "Run these after restart:"
-echo "source ~/.zshrc"
-
-echo ""
-echo "Mongo Shell:"
-echo "mongosh"
-
-echo ""
-echo "Redis CLI:"
-echo "redis-cli"
-
-echo ""
-echo "Restart terminal now."
+echo "Setup complete: Zsh, Oh My Zsh, plugins, UV, UVX, NVM and Node.js LTS."
+echo "Start your new shell with: exec zsh -l"
