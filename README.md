@@ -46,7 +46,7 @@ chmod +x setup.sh
 Restart your terminal or run:
 
 ```bash
-source ~/.zshrc
+exec zsh -l
 ```
 
 ---
